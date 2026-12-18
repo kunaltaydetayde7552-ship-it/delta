@@ -21,6 +21,7 @@ import org.apache.spark.sql.QueryTest
 import org.apache.spark.sql.catalyst.expressions._
 import org.apache.spark.sql.test.SharedSparkSession
 import org.apache.spark.sql.delta.test.DeltaSQLCommandTest
+import org.apache.spark.sql.functions.lit
 import org.apache.spark.sql.types.StringType
 
 class DataSkippingDeltaConstructDataFiltersSuite
@@ -70,6 +71,28 @@ class DataSkippingDeltaConstructDataFiltersSuite
           |  )
           |""".stripMargin)
     }
+  }
+
+  test("Floating-point stats do not prune files when NaN may satisfy the predicate") {
+    val statsProvider = new StatsProvider(_ => Some(lit(1.0)))
+    val columnPath = Seq("score")
+
+    // NaN is not represented in Parquet min/max statistics. Keep the finite equality case
+    // optimizable, but do not use bounds for predicates that NaN can satisfy.
+    assert(DataSkippingPredicateBuilder.ColumnBuilder
+      .equalTo(statsProvider, columnPath, lit(1.0)).nonEmpty)
+    assert(DataSkippingPredicateBuilder.ColumnBuilder
+      .equalTo(statsProvider, columnPath, lit(Double.NaN)).isEmpty)
+    assert(DataSkippingPredicateBuilder.ColumnBuilder
+      .lessThan(statsProvider, columnPath, lit(50.0)).nonEmpty)
+    assert(DataSkippingPredicateBuilder.ColumnBuilder
+      .lessThanOrEqual(statsProvider, columnPath, lit(50.0)).nonEmpty)
+    assert(DataSkippingPredicateBuilder.ColumnBuilder
+      .greaterThan(statsProvider, columnPath, lit(50.0)).isEmpty)
+    assert(DataSkippingPredicateBuilder.ColumnBuilder
+      .greaterThanOrEqual(statsProvider, columnPath, lit(50.0)).isEmpty)
+    assert(DataSkippingPredicateBuilder.ColumnBuilder
+      .notEqualTo(statsProvider, columnPath, lit(1.0)).isEmpty)
   }
 
   test("Verify areAllLeavesLiteral can't be recursively called b/c it can cause stack overflow") {
