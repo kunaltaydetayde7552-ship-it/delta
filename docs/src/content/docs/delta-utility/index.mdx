@@ -26,6 +26,12 @@ You can remove files no longer referenced by a Delta table and are older than th
   days, configurable through the `delta.logRetentionDuration` property which you
   set with the `ALTER TABLE SET TBLPROPERTIES` SQL method. See [Table
   properties](/delta-batch/#table-properties).
+  - `VACUUM` does not remove identifiers from the transaction log. A `DELETE`
+  predicate and add-file statistics can remain in `_delta_log` until the log
+  retention interval has elapsed and a checkpoint cleanup removes the old log
+  entries. If log contents may contain sensitive identifiers, configure an
+  appropriate `delta.logRetentionDuration`, allow checkpoints to run, and
+  verify the retained log before treating the identifier as removed.
   - The ability to [time travel](/delta-batch/#query-an-older-snapshot-of-a-table-time-travel) back to
   a version older than the retention period is lost after running `vacuum`.
 </Aside>
